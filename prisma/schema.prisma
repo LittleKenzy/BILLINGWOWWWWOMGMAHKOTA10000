@@ -1,0 +1,108 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Playstation {
+  id        String    @id @default(cuid())
+  psNumber  Int       // Nomor PS (1, 2, 3, ...)
+  psType    String    // PS3, PS4, PS5
+  status    String    @default("AVAILABLE") // AVAILABLE, IN_USE, MAINTENANCE
+  tvId      String?
+  tv        Tv?       @relation(fields: [tvId], references: [id], onDelete: SetNull)
+  hourlyRate Int      // Tarif per jam (rupiah) - based on PS type
+  billings  Billing[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([psNumber])
+}
+
+model Tv {
+  id          String        @id @default(cuid())
+  tvNumber    Int           // Nomor TV (1, 2, 3, ...)
+  name        String?       // e.g "TV 1"
+  playstations Playstation[]
+  billings    Billing[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([tvNumber])
+}
+
+model Billing {
+  id            String        @id @default(cuid())
+  tvId          String
+  tv            Tv            @relation(fields: [tvId], references: [id], onDelete: Cascade)
+  playstationId String
+  playstation   Playstation   @relation(fields: [playstationId], references: [id], onDelete: Cascade)
+  startTime     DateTime
+  endTime       DateTime?     // null when still active
+  durationMinutes Int?        // null for open time, set when fixed duration
+  isOpenTime    Boolean       @default(false) // true = bayar per jam sampai stop
+  status        String        @default("ACTIVE") // ACTIVE, COMPLETED
+  totalAmount   Int           @default(0) // in rupiah, updated on stop
+  billingOrders BillingOrder[]
+  transaction   Transaction?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String    // Minuman, Makanan, Snack
+  products  Product[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Product {
+  id          String        @id @default(cuid())
+  name        String
+  price       Int           // in rupiah
+  categoryId  String
+  category    Category      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  billingOrders BillingOrder[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model BillingOrder {
+  id         String   @id @default(cuid())
+  billingId  String
+  billing    Billing  @relation(fields: [billingId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity   Int      @default(1)
+  totalPrice Int      // quantity * product.price at time of order
+  createdAt  DateTime @default(now())
+
+  @@index([billingId])
+}
+
+model Transaction {
+  id          String   @id @default(cuid())
+  billingId   String   @unique
+  billing     Billing  @relation(fields: [billingId], references: [id], onDelete: Cascade)
+  tvNumber    Int
+  psType      String   // PS3, PS4, PS5
+  startTime   DateTime
+  endTime     DateTime
+  totalAmount Int
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
